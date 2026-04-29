@@ -3,7 +3,7 @@ const seasonalData = [
     id: "strawberry",
     name: "Strawberry",
     type: "fruit",
-    image: "images/strawberry.png",
+    image: "dynamicsystems/strawberry.png",
     varieties: [
       {
         name: "June-bearing",
@@ -39,7 +39,7 @@ const seasonalData = [
     id: "apple",
     name: "Apple",
     type: "fruit",
-    image: "images/apple.png",
+    image: "dynamicsystems/apple.png",
     varieties: [
       {
         name: "Summer Varieties (Lodi, Zestar)",
@@ -75,7 +75,7 @@ const seasonalData = [
     id: "peach",
     name: "Peach",
     type: "fruit",
-    image: "images/peach.png",
+    image: "dynamicsystems/peach.png",
     varieties: [
       {
         name: "Early Season (Reliance, Redhaven)",
@@ -111,7 +111,7 @@ const seasonalData = [
     id: "citrus",
     name: "Citrus",
     type: "fruit",
-    image: "images/citrus.png",
+    image: "dynamicsystems/citrus.png",
     varieties: [
       {
         name: "Navel Orange",
@@ -147,7 +147,7 @@ const seasonalData = [
     id: "tomato",
     name: "Tomato",
     type: "fruit",
-    image: "images/tomato.png",
+    image: "dynamicsystems/tomato.png",
     varieties: [
       {
         name: "Cherry Tomato",
@@ -183,7 +183,7 @@ const seasonalData = [
     id: "kale",
     name: "Kale",
     type: "vegetable",
-    image: "images/kale.png",
+    image: "dynamicsystems/kale.png",
     varieties: [
       {
         name: "Curly Kale",
@@ -219,7 +219,7 @@ const seasonalData = [
     id: "squash",
     name: "Squash",
     type: "vegetable",
-    image: "images/squash.png",
+    image: "dynamicsystems/squash.png",
     varieties: [
       {
         name: "Summer Squash (Zucchini, Yellow)",
@@ -255,7 +255,7 @@ const seasonalData = [
     id: "lettuce",
     name: "Lettuce",
     type: "vegetable",
-    image: "images/lettuce.png",
+    image: "dynamicsystems/lettuce.png",
     varieties: [
       {
         name: "Romaine",
@@ -291,7 +291,7 @@ const seasonalData = [
     id: "pepper",
     name: "Pepper",
     type: "vegetable",
-    image: "images/pepper.png",
+    image: "dynamicsystems/pepper.png",
     varieties: [
       {
         name: "Bell Pepper",
@@ -327,7 +327,7 @@ const seasonalData = [
     id: "corn",
     name: "Corn",
     type: "vegetable",
-    image: "images/corn.png",
+    image: "dynamicsystems/corn.png",
     varieties: [
       {
         name: "Sweet Corn",

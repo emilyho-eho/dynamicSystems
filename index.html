@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css"/>
+  <link rel="stylesheet" href="style.css"/>
 </head>
 <body>
 
@@ -40,13 +40,26 @@
 
   <!-- FOOTER -->
   <footer>
-    <div class="month-badge" id="monthBadge"></div>
+    <div class="month-badge" id="monthBadge" onclick="openMonthModal()" style="cursor:pointer"></div>
     <div class="location-pill" id="locationPill" onclick="openLocationModal()">
       <div class="location-dot"></div>
       <span class="location-text" id="locationText">Detecting location...</span>
       <span class="location-change">Change</span>
     </div>
   </footer>
+
+  <!-- MONTH MODAL -->
+  <div class="modal-overlay" id="monthModal" onclick="closeMonthModal(event)">
+    <div class="modal">
+      <div class="modal-title">Browse by Month</div>
+      <div class="modal-subtitle">See what's in season any time of year.</div>
+      <div class="modal-suggestions" id="monthChips" style="gap:10px"></div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeMonthModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="resetMonth()">Use Current Month</button>
+      </div>
+    </div>
+  </div>
 
   <!-- LOCATION MODAL -->
   <div class="modal-overlay" id="locationModal" onclick="closeLocationModal(event)">
@@ -80,24 +93,62 @@
     let currentRegion = 'Northeast'
     let currentLocationName = 'New York'
     let currentMonth = new Date().getMonth()
+    const realMonth = new Date().getMonth()
     let locationSearchTimeout = null
 
     const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"]
 
     // ── INIT ──────────────────────────────────────────────
     window.addEventListener('DOMContentLoaded', () => {
-      document.getElementById('monthBadge').textContent = monthNames[currentMonth]
+      updateMonthBadge()
+      buildMonthChips()
       detectLocation()
       setupSearch()
       setupDragScroll()
     })
 
+    function updateMonthBadge() {
+      const badge = document.getElementById('monthBadge')
+      badge.textContent = monthNames[currentMonth]
+      badge.title = 'Click to change month'
+    }
+
+    function buildMonthChips() {
+      const container = document.getElementById('monthChips')
+      container.innerHTML = monthNames.map((m, i) => `
+        <div class="suggestion-chip ${i === currentMonth ? 'active-chip' : ''}" id="monthChip-${i}" onclick="selectMonth(${i})">${m}</div>
+      `).join('')
+    }
+
+    // ── MONTH MODAL ───────────────────────────────────────
+    function openMonthModal() {
+      buildMonthChips()
+      document.getElementById('monthModal').classList.add('active')
+    }
+
+    function closeMonthModal(e) {
+      if (!e || e.target === document.getElementById('monthModal')) {
+        document.getElementById('monthModal').classList.remove('active')
+      }
+    }
+
+    function selectMonth(i) {
+      currentMonth = i
+      updateMonthBadge()
+      closeMonthModal()
+      renderAll()
+    }
+
+    function resetMonth() {
+      currentMonth = realMonth
+      updateMonthBadge()
+      closeMonthModal()
+      renderAll()
+    }
+
     // ── GEOLOCATION ───────────────────────────────────────
     function detectLocation() {
-      if (!navigator.geolocation) {
-        fallbackRender()
-        return
-      }
+      if (!navigator.geolocation) { fallbackRender(); return }
       navigator.geolocation.getCurrentPosition(async (pos) => {
         const { latitude: lat, longitude: lng } = pos.coords
         try {
@@ -109,9 +160,7 @@
           currentLocationName = city
           document.getElementById('locationText').textContent = city
           renderAll()
-        } catch {
-          fallbackRender()
-        }
+        } catch { fallbackRender() }
       }, () => fallbackRender())
     }
 
@@ -142,6 +191,15 @@
       return 'out'
     }
 
+    // Best overall status across all varieties for card display
+    function getBestStatus(item) {
+      const priority = { peak: 0, early: 1, late: 2, out: 3 }
+      return item.varieties.reduce((best, v) => {
+        const s = getStatus(v)
+        return priority[s] < priority[best] ? s : best
+      }, 'out')
+    }
+
     function getStatusLabel(status) {
       return { peak: 'Peak Season', early: 'Coming Soon', late: 'Winding Down', out: 'Out of Season' }[status]
     }
@@ -155,40 +213,36 @@
       document.getElementById('loading').classList.add('hidden')
     }
 
+    // ONE card per item — varieties nested inside detail panel
     function renderRow(rowId, items) {
       const row = document.getElementById(rowId)
       row.innerHTML = ''
       items.forEach((item, i) => {
-        item.varieties.forEach((variety, j) => {
-          const status = getStatus(variety)
-          const card = document.createElement('div')
-          card.className = 'card'
-          card.style.animationDelay = `${(i * 2 + j) * 60}ms`
-          card.innerHTML = `
-            <img class="card-image" src="${item.image}" alt="${item.name}"
-              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"/>
-            <div class="card-image-placeholder" style="display:none">🌿</div>
-            <div class="card-body">
-              <div class="card-name">${item.name}</div>
-              <div class="card-variety">${variety.name}</div>
-              <div class="card-status status-${status}">
-                <div class="status-dot"></div>
-                ${getStatusLabel(status)}
-              </div>
+        const status = getBestStatus(item)
+        const card = document.createElement('div')
+        card.className = 'card'
+        card.style.animationDelay = `${i * 80}ms`
+        card.innerHTML = `
+          <img class="card-image" src="${item.image}" alt="${item.name}"
+            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex'"/>
+          <div class="card-image-placeholder" style="display:none">🌿</div>
+          <div class="card-body">
+            <div class="card-name">${item.name}</div>
+            <div class="card-variety">${item.varieties.length} variet${item.varieties.length > 1 ? 'ies' : 'y'}</div>
+            <div class="card-status status-${status}">
+              <div class="status-dot"></div>
+              ${getStatusLabel(status)}
             </div>
-          `
-          card.addEventListener('click', () => openDetail(item, j))
-          row.appendChild(card)
-        })
+          </div>
+        `
+        card.addEventListener('click', () => openDetail(item, 0))
+        row.appendChild(card)
       })
     }
 
     // ── DETAIL PANEL ──────────────────────────────────────
-    function openDetail(item, varietyIndex = 0) {
-      const panel = document.getElementById('detailPanel')
-      panel.dataset.itemId = item.id
-      panel.dataset.varietyIndex = varietyIndex
-      renderDetail(item, varietyIndex)
+    function openDetail(item, vi = 0) {
+      renderDetail(item, vi)
       document.getElementById('detailOverlay').classList.add('active')
     }
 
@@ -198,9 +252,13 @@
       const origin = status === 'out' ? variety.origin.outOfSeason : variety.origin.inSeason
       const panel = document.getElementById('detailPanel')
 
-      const tabsHTML = item.varieties.map((v, i) => `
-        <button class="variety-tab ${i === vi ? 'active' : ''}" onclick="switchVariety('${item.id}', ${i})">${v.name}</button>
-      `).join('')
+      const tabsHTML = item.varieties.map((v, i) => {
+        const s = getStatus(v)
+        return `<button class="variety-tab ${i === vi ? 'active' : ''}" onclick="renderDetail(seasonalData.find(x=>x.id==='${item.id}'), ${i})">
+          <span class="tab-dot status-dot" style="background:var(--${s === 'peak' ? 'peak' : s === 'out' ? 'out' : 'early'})"></span>
+          ${v.name}
+        </button>`
+      }).join('')
 
       panel.innerHTML = `
         <button class="detail-close" onclick="closeDetail()">✕</button>
@@ -211,9 +269,7 @@
           <div class="detail-title-block">
             <div class="detail-name">${item.name}</div>
             <div class="detail-variety">${variety.name}</div>
-            <div class="detail-status-badge badge-${status}">
-              <span>● </span>${getStatusLabel(status)}
-            </div>
+            <div class="detail-status-badge badge-${status}">● ${getStatusLabel(status)}</div>
           </div>
         </div>
         ${item.varieties.length > 1 ? `<div class="variety-tabs">${tabsHTML}</div>` : ''}
@@ -234,11 +290,6 @@
         <div class="detail-divider"></div>
         <div class="detail-tip">${variety.tip}</div>
       `
-    }
-
-    function switchVariety(itemId, vi) {
-      const item = seasonalData.find(i => i.id === itemId)
-      renderDetail(item, vi)
     }
 
     function closeDetail(e) {
@@ -265,7 +316,6 @@
     function useMyLocation() {
       closeLocationModal()
       document.getElementById('loading').classList.remove('hidden')
-      document.getElementById('loading').querySelector('.loading-sub').textContent = 'Detecting location...'
       detectLocation()
     }
 
@@ -312,31 +362,24 @@
     function setupSearch() {
       const input = document.getElementById('searchInput')
       const results = document.getElementById('searchResults')
-
       input.addEventListener('input', () => {
         const q = input.value.toLowerCase().trim()
         if (!q) { results.classList.remove('active'); return }
-        const matches = []
-        seasonalData.forEach(item => {
-          item.varieties.forEach((v, i) => {
-            if (item.name.toLowerCase().includes(q) || v.name.toLowerCase().includes(q)) {
-              matches.push({ item, vi: i })
-            }
-          })
-        })
-        results.innerHTML = matches.slice(0, 6).map(({ item, vi }) => {
-          const variety = item.varieties[vi]
-          const status = getStatus(variety)
+        const matches = seasonalData.filter(item =>
+          item.name.toLowerCase().includes(q) ||
+          item.varieties.some(v => v.name.toLowerCase().includes(q))
+        )
+        results.innerHTML = matches.slice(0, 6).map(item => {
+          const status = getBestStatus(item)
           return `
-            <div class="search-result-item" onclick="openDetail(seasonalData.find(i=>i.id==='${item.id}'), ${vi}); document.getElementById('searchInput').value=''; document.getElementById('searchResults').classList.remove('active')">
-              <div class="item-name">${item.name} — ${variety.name}</div>
+            <div class="search-result-item" onclick="openDetail(seasonalData.find(i=>i.id==='${item.id}'), 0); document.getElementById('searchInput').value=''; document.getElementById('searchResults').classList.remove('active')">
+              <div class="item-name">${item.name}</div>
               <div class="item-status">${getStatusLabel(status)}</div>
             </div>
           `
         }).join('')
         results.classList.toggle('active', matches.length > 0)
       })
-
       document.addEventListener('click', e => {
         if (!e.target.closest('.search-wrapper')) results.classList.remove('active')
       })
@@ -346,18 +389,13 @@
     function setupDragScroll() {
       document.querySelectorAll('.row-track').forEach(track => {
         let isDown = false, startX, scrollLeft
-        track.addEventListener('mousedown', e => {
-          isDown = true
-          startX = e.pageX - track.offsetLeft
-          scrollLeft = track.scrollLeft
-        })
+        track.addEventListener('mousedown', e => { isDown = true; startX = e.pageX - track.offsetLeft; scrollLeft = track.scrollLeft })
         track.addEventListener('mouseleave', () => isDown = false)
         track.addEventListener('mouseup', () => isDown = false)
         track.addEventListener('mousemove', e => {
           if (!isDown) return
           e.preventDefault()
-          const x = e.pageX - track.offsetLeft
-          track.scrollLeft = scrollLeft - (x - startX) * 1.5
+          track.scrollLeft = scrollLeft - (e.pageX - track.offsetLeft - startX) * 1.5
         })
       })
     }
