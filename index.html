@@ -426,4 +426,166 @@ function renderSeasonArc(fruit) {
   }
   const dotX = state.month * segW + segW / 2;
   const dotOuter = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  dotOuter.setAttribute('cx', dotX)
+  dotOuter.setAttribute('cx', dotX); dotOuter.setAttribute('cy', H / 2);
+  dotOuter.setAttribute('r', 7); dotOuter.setAttribute('fill', 'white');
+  dotOuter.setAttribute('stroke', '#1C1B18'); dotOuter.setAttribute('stroke-width', '2');
+  svg.appendChild(dotOuter);
+  const dotInner = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  dotInner.setAttribute('cx', dotX); dotInner.setAttribute('cy', H / 2);
+  dotInner.setAttribute('r', 3); dotInner.setAttribute('fill', '#1C1B18');
+  svg.appendChild(dotInner);
+  const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  for (let m = 0; m < 12; m++) {
+    const div = document.createElement('div');
+    div.className = 'arc-month-label';
+    const isPeak = arcData && arcData.peak.includes(m);
+    const isSoon = arcData && (arcData.soon.includes(m) || (arcData.winding||[]).includes(m));
+    if (isPeak) div.classList.add('peak');
+    else if (isSoon) div.classList.add('soon');
+    if (m === state.month) div.style.fontWeight = '600';
+    div.textContent = shortMonths[m];
+    monthsDiv.appendChild(div);
+  }
+}
+
+// ─── WEATHER PILL (header) ─────────────────────────────────────────────────
+function updateWeatherPill() {
+  const pill = document.getElementById('weather-pill');
+  const text = buildWeatherPillText(state.currentTemp, state.cityName);
+  if (text) {
+    pill.textContent = text;
+    pill.classList.remove('hidden');
+  } else {
+    pill.classList.add('hidden');
+  }
+}
+
+// ─── LOCATION ──────────────────────────────────────────────────────────────
+function detectLocation() {
+  closeLocationModal();
+  showLoading();
+  if (!navigator.geolocation) {
+    setDefaultLocation();
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => reverseGeocode(pos.coords.latitude, pos.coords.longitude),
+    err => setDefaultLocation(),
+    { timeout: 8000 }
+  );
+}
+
+function reverseGeocode(lat, lng) {
+  const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`;
+  fetch(url, { headers: { 'Accept-Language': 'en' } })
+    .then(r => r.json())
+    .then(data => {
+      const addr = data.address || {};
+      const cc = (addr.country_code || 'us').toUpperCase();
+      const stateCode = getUSStateCode(addr.state || '');
+      const city = addr.city || addr.town || addr.village || addr.county || addr.country || 'your area';
+      setLocationState(city, cc, stateCode, lat, lng);
+    })
+    .catch(() => setDefaultLocation());
+}
+
+function setCity(name, lat, lng, cc, stateCode) {
+  closeLocationModal();
+  setLocationState(name, cc, stateCode, lat, lng);
+}
+
+async function setLocationState(city, cc, stateCode, lat, lng) {
+  state.cityName = city;
+  state.countryCode = cc;
+  state.stateCode = stateCode;
+  state.zone = getClimateZone(cc, stateCode);
+  state.lat = lat || state.lat;
+  state.lng = lng || state.lng;
+  document.getElementById('search-bar-text').textContent = city.split(',')[0];
+
+  // Fetch live temperature from Open-Meteo
+  state.currentTemp = await fetchCurrentTemp(state.lat, state.lng);
+  updateWeatherPill();
+
+  renderCards();
+  hideLoading();
+}
+
+function setDefaultLocation() {
+  setLocationState('New York', 'US', 'NY', 40.71, -74.01);
+}
+
+function getUSStateCode(stateName) {
+  const map = {
+    'Florida': 'FL', 'Georgia': 'GA', 'Louisiana': 'LA', 'Texas': 'TX',
+    'Hawaii': 'HI', 'South Carolina': 'SC', 'Alabama': 'AL', 'Mississippi': 'MS',
+    'Arizona': 'AZ', 'Nevada': 'NV', 'New Mexico': 'NM', 'Utah': 'UT'
+  };
+  return map[stateName] || '';
+}
+
+// ─── LOCATION SEARCH ──────────────────────────────────────────────────────
+let searchTimeout;
+function handleLocationSearch(query) {
+  clearTimeout(searchTimeout);
+  if (query.length < 2) { document.getElementById('search-results').innerHTML = ''; return; }
+  searchTimeout = setTimeout(() => {
+    fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5`, {
+      headers: { 'Accept-Language': 'en' }
+    })
+      .then(r => r.json())
+      .then(results => {
+        const container = document.getElementById('search-results');
+        container.innerHTML = results.map(r => `
+          <div class="search-result-item" onclick="selectSearchResult('${escapeAttr(r.display_name)}', ${r.lat}, ${r.lon})">
+            ${r.display_name}
+          </div>
+        `).join('');
+      });
+  }, 300);
+}
+
+function escapeAttr(s) {
+  return s.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+function selectSearchResult(displayName, lat, lon) {
+  const city = displayName.split(',')[0].trim();
+  fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`, {
+    headers: { 'Accept-Language': 'en' }
+  })
+    .then(r => r.json())
+    .then(data => {
+      const addr = data.address || {};
+      const cc = (addr.country_code || 'us').toUpperCase();
+      const sc = getUSStateCode(addr.state || '');
+      setCity(city, lat, lon, cc, sc);
+    })
+    .catch(() => setCity(city, lat, lon, 'US', ''));
+}
+
+// ─── MODALS ────────────────────────────────────────────────────────────────
+function openLocationModal() {
+  document.getElementById('location-modal').classList.add('open');
+  document.getElementById('backdrop').classList.add('show');
+  document.getElementById('backdrop').onclick = closeLocationModal;
+}
+
+function closeLocationModal() {
+  document.getElementById('location-modal').classList.remove('open');
+  if (!state.activeFruitId) {
+    document.getElementById('backdrop').classList.remove('show');
+    document.getElementById('backdrop').onclick = null;
+  }
+}
+
+// ─── LOADING ───────────────────────────────────────────────────────────────
+function showLoading() {
+  document.getElementById('loading-screen').classList.remove('hide');
+}
+function hideLoading() {
+  document.getElementById('loading-screen').classList.add('hide');
+}
+</script>
+</body>
+</html>

@@ -510,4 +510,92 @@ html, body {
 .city-chip {
   font-size: 13px;
   padding: 7px 14px;
-  border: 1px solid var(--border-m
+  border: 1px solid var(--border-med);
+  border-radius: 100px;
+  cursor: pointer;
+  background: var(--white);
+  color: var(--ink);
+  transition: all var(--transition);
+  font-family: 'DM Sans', sans-serif;
+}
+.city-chip:hover { background: var(--cream); border-color: var(--ink-faint); }
+.use-location-btn {
+  width: 100%;
+  padding: 13px;
+  background: var(--ink);
+  color: var(--white);
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-family: 'DM Sans', sans-serif;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--transition), transform var(--transition);
+  margin-top: 8px;
+}
+.use-location-btn:hover { background: #333; transform: translateY(-1px); }
+#search-results { margin-top: 8px; }
+.search-result-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+  transition: color var(--transition);
+}
+.search-result-item:hover { color: var(--ink-muted); }
+.search-result-item:last-child { border-bottom: none; }
+
+/* LOADING */
+#loading-screen {
+  position: fixed;
+  inset: 0;
+  background: var(--cream);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 500;
+  transition: opacity 0.5s ease;
+}
+#loading-screen.hide { opacity: 0; pointer-events: none; }
+.loading-logo {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 32px;
+  font-weight: 500;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.loading-sub {
+  font-size: 13px;
+  color: var(--ink-faint);
+  margin-bottom: 32px;
+}
+.loading-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.2; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+/* CARD ENTRY ANIMATION */
+.fruit-card {
+  animation: cardIn 0.4s cubic-bezier(0.4,0,0.2,1) both;
+}
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.fruit-card.transitioning .fruit-img-wrap { transition: opacity 0.18s ease, filter 0.18s ease; }
+.fruit-card.flash {
+  animation: statusFlash 0.3s ease;
+}
+@keyframes statusFlash {
+  0% { transform: scale(1); }
+  50% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
