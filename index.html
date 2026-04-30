@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>In Season</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Crafty+Girls&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script src="seasonalData.js"></script>
 </head>
@@ -60,9 +63,8 @@
     <div id="cards-track"></div>
   </div>
 </main>
-<!-- DETAIL PANEL -->
+<!-- DETAIL PANEL — centered flashcard -->
 <div id="detail-panel">
-  <div id="detail-drag-handle"></div>
   <div id="detail-close" onclick="closeDetail()">✕</div>
   <div id="detail-scroll">
     <div id="detail-header">
@@ -72,18 +74,27 @@
         <div id="detail-badge"></div>
       </div>
     </div>
-    <!-- SEASON ARC -->
-    <div id="season-arc-wrap">
-      <div id="arc-label">Season across the year</div>
-      <div id="arc-svg-wrap">
-        <svg id="arc-svg" viewBox="0 0 360 36" preserveAspectRatio="none" style="width:100%;height:36px;display:block;">
-        </svg>
-      </div>
-      <div id="arc-months"></div>
-    </div>
+
+    <!-- TOP: availability + origin -->
+    <div id="detail-body"></div>
+
     <!-- WEATHER NOTE -->
     <div id="weather-note" class="hidden"></div>
-    <div id="detail-body"></div>
+
+    <!-- BOTTOM GROUP: season arc + best time -->
+    <div id="season-freshness-group">
+      <div id="season-arc-wrap">
+        <div id="arc-label">Season across the year</div>
+        <div id="arc-svg-wrap">
+          <svg id="arc-svg" viewBox="0 0 360 36" preserveAspectRatio="none" style="width:100%;height:36px;display:block;"></svg>
+        </div>
+        <div id="arc-months"></div>
+      </div>
+      <div id="best-time-section">
+        <div class="detail-section-label">Best Time for Freshness</div>
+        <div id="best-time-text" class="detail-section-text"></div>
+      </div>
+    </div>
   </div>
 </div>
 <!-- LOCATION MODAL -->
@@ -116,14 +127,20 @@ let state = {
   activeFruitId: null,
   lat: 40.71,
   lng: -74.01,
-  currentTemp: null,        // °C from Open-Meteo
-  tempAnomalyFruitId: null, // fruit id whose status was nudged by temp
+  currentTemp: null,
 };
-const EMOJIS = {
-  strawberry: '🍓', apple: '🍎', peach: '🍑',
-  mango: '🥭', bloodOrange: '🍊', cherry: '🍒',
-  watermelon: '🍉', fig: '🫐'
+
+const FRUIT_IMAGES = {
+  strawberry:  { normal: 'images/strawberry.png',        hide: 'images/strawberry(hide).png'   },
+  apple:       { normal: 'images/apple.png',             hide: 'images/apple(hide).png'         },
+  peach:       { normal: 'images/peach.png',             hide: 'images/peach(hide).png'         },
+  mango:       { normal: 'images/mango.png',             hide: 'images/mango(hide).png'         },
+  bloodOrange: { normal: 'images/bloodorange.png',       hide: 'images/bloodorange(hide).png'   },
+  cherry:      { normal: 'images/cherry.png',            hide: 'images/cherry(hide).png'        },
+  watermelon:  { normal: 'images/watermelon.png',        hide: 'images/watermelon(hide).png'    },
+  fig:         { normal: 'images/fig.png',               hide: 'images/fig(hide).png'           },
 };
+
 const STATUS_LABELS = {
   peak: 'Peak Season',
   soon: 'Coming Soon',
@@ -132,59 +149,29 @@ const STATUS_LABELS = {
   unavailable: 'Not Native Here'
 };
 
-// Typical monthly mean temps (°C) for a mid-temperate reference (used to gauge anomaly)
-// These are rough global averages; the delta vs actual drives the nudge logic
-const TEMPERATE_MONTHLY_NORMS = [-1, 0, 5, 10, 15, 20, 23, 22, 17, 11, 5, 1];
+const TEMPERATE_MONTHLY_NORMS = [-1,0,5,10,15,20,23,22,17,11,5,1];
 
 // ─── OPEN-METEO ──────────────────────────────────────────────────────────────
 async function fetchCurrentTemp(lat, lng) {
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true&temperature_unit=celsius`;
-    const res = await fetch(url);
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true&temperature_unit=celsius`);
     const data = await res.json();
     return data.current_weather ? data.current_weather.temperature : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
-function getTempAnomaly(temp, month) {
-  // How many degrees above/below the temperate norm is it right now?
-  const norm = TEMPERATE_MONTHLY_NORMS[month];
-  return temp - norm; // positive = warmer than usual
-}
+function getTempAnomaly(temp, month) { return temp - TEMPERATE_MONTHLY_NORMS[month]; }
 
-/**
- * If temp is dramatically warmer than normal (+8°C or more), nudge the
- * first heat-loving fruit that is 'soon' up to 'peak'.
- * If dramatically colder (−8°C or more), nudge it back down if it was
- * already pushed up.
- * Returns { fruitId, direction } or null.
- */
 function computeTempNudge(temp, zone, month) {
   if (temp === null) return null;
   const delta = getTempAnomaly(temp, month);
-  const THRESHOLD = 8;
-
-  // Heat-loving fruits in priority order
-  const heatFruits = ['watermelon', 'peach', 'fig', 'cherry'];
-
-  if (delta >= THRESHOLD) {
-    // Unusually warm — find the first fruit that is 'soon' and nudge to 'peak'
-    for (const id of heatFruits) {
+  if (delta >= 8) {
+    for (const id of ['watermelon','peach','fig','cherry']) {
       const fruit = seasonalData.find(f => f.id === id);
-      if (!fruit) continue;
-      const baseStatus = getStatus(fruit, zone, month);
-      if (baseStatus === 'soon') return { fruitId: id, direction: 'warm' };
+      if (fruit && getStatus(fruit, zone, month) === 'soon') return { fruitId: id };
     }
   }
   return null;
-}
-
-function buildWeatherPillText(temp, cityName) {
-  if (temp === null) return null;
-  const rounded = Math.round(temp);
-  return `${rounded}°C in ${cityName.split(',')[0]}`;
 }
 
 function buildWeatherNoteText(temp, month, nudge) {
@@ -195,9 +182,7 @@ function buildWeatherNoteText(temp, month, nudge) {
   let note = `It's currently <strong>${rounded}°C</strong> in your area (${sign}${delta}°C vs seasonal norm).`;
   if (nudge && nudge.fruitId) {
     const fruit = seasonalData.find(f => f.id === nudge.fruitId);
-    if (fruit) {
-      note += ` The unusual warmth is pushing ${fruit.name} into early peak — harvest is ahead of schedule.`;
-    }
+    if (fruit) note += ` The unusual warmth is pushing ${fruit.name} into early peak.`;
   }
   return note;
 }
@@ -216,66 +201,57 @@ function initScrubber() {
   slider.addEventListener('input', () => {
     const m = parseInt(slider.value);
     if (rafId) cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(() => {
-      updateMonth(m, false);
-    });
+    rafId = requestAnimationFrame(() => updateMonth(m));
   });
 }
 
-function updateMonth(m, isReset) {
+function updateMonth(m) {
   state.month = m;
   updateScrubberUI(m);
   document.getElementById('reset-month').classList.toggle('hidden', m === state.realMonth);
-  const cards = document.querySelectorAll('.fruit-card');
-  cards.forEach(card => {
-    const id = card.dataset.id;
-    const fruit = seasonalData.find(f => f.id === id);
+  document.querySelectorAll('.fruit-card').forEach(card => {
+    const fruit = seasonalData.find(f => f.id === card.dataset.id);
     const newStatus = getEffectiveStatus(fruit, state.zone, m);
-    const oldStatus = card.dataset.status;
-    if (newStatus !== oldStatus) {
+    if (newStatus !== card.dataset.status) {
       card.classList.add('flash');
       setTimeout(() => card.classList.remove('flash'), 320);
-      applyCardStatus(card, newStatus);
+      applyCardStatus(card, fruit, newStatus);
     }
   });
 }
 
-function applyCardStatus(card, status) {
+function applyCardStatus(card, fruit, status) {
   card.dataset.status = status;
-  const badge = card.querySelector('.status-badge');
-  badge.textContent = STATUS_LABELS[status] || status;
-  badge.className = 'status-badge badge-' + status;
+  card.querySelector('.status-badge').textContent = STATUS_LABELS[status];
+  card.querySelector('.status-badge').className = 'status-badge badge-' + status;
+  const isHidden = (status === 'out' || status === 'unavailable');
+  const img = card.querySelector('.fruit-img-wrap img');
+  if (img && FRUIT_IMAGES[fruit.id]) {
+    img.src = isHidden ? FRUIT_IMAGES[fruit.id].hide : FRUIT_IMAGES[fruit.id].normal;
+  }
 }
 
 function updateScrubberUI(m) {
   document.getElementById('month-display').textContent = MONTH_NAMES[m];
-  document.querySelectorAll('.month-tick').forEach(tick => {
-    tick.classList.toggle('active', parseInt(tick.dataset.m) === m);
-  });
+  document.querySelectorAll('.month-tick').forEach(t => t.classList.toggle('active', parseInt(t.dataset.m) === m));
 }
 
 function resetMonth() {
   state.month = state.realMonth;
   document.getElementById('month-slider').value = state.realMonth;
-  updateMonth(state.realMonth, true);
+  updateMonth(state.realMonth);
   document.getElementById('reset-month').classList.add('hidden');
-  const cards = document.querySelectorAll('.fruit-card');
-  cards.forEach(card => {
-    const id = card.dataset.id;
-    const fruit = seasonalData.find(f => f.id === id);
-    applyCardStatus(card, getEffectiveStatus(fruit, state.zone, state.month));
+  document.querySelectorAll('.fruit-card').forEach(card => {
+    const fruit = seasonalData.find(f => f.id === card.dataset.id);
+    applyCardStatus(card, fruit, getEffectiveStatus(fruit, state.zone, state.month));
   });
 }
 
-// ─── EFFECTIVE STATUS (calendar + temp nudge) ─────────────────────────────
 function getEffectiveStatus(fruit, zone, month) {
   const base = getStatus(fruit, zone, month);
-  // Only apply nudge on the real current month
   if (month !== state.realMonth) return base;
   const nudge = computeTempNudge(state.currentTemp, zone, month);
-  if (nudge && nudge.fruitId === fruit.id && base === 'soon') {
-    return 'peak';
-  }
+  if (nudge && nudge.fruitId === fruit.id && base === 'soon') return 'peak';
   return base;
 }
 
@@ -285,17 +261,17 @@ function renderCards() {
   track.innerHTML = '';
   seasonalData.forEach((fruit, i) => {
     const status = getEffectiveStatus(fruit, state.zone, state.month);
+    const isHidden = (status === 'out' || status === 'unavailable');
+    const imgSrc = FRUIT_IMAGES[fruit.id]
+      ? (isHidden ? FRUIT_IMAGES[fruit.id].hide : FRUIT_IMAGES[fruit.id].normal)
+      : '';
     const card = document.createElement('div');
     card.className = 'fruit-card';
     card.dataset.id = fruit.id;
     card.dataset.status = status;
     card.style.animationDelay = (i * 0.05) + 's';
     card.innerHTML = `
-      <div class="fruit-img-wrap">
-        <img src="${fruit.image}" alt="${fruit.name}"
-          onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-        <div class="fruit-emoji" style="display:none">${EMOJIS[fruit.id] || '🍑'}</div>
-      </div>
+      <div class="fruit-img-wrap"><img src="${imgSrc}" alt="${fruit.name}"></div>
       <div class="card-name">${fruit.name}</div>
       <div class="status-badge badge-${status}">${STATUS_LABELS[status]}</div>
     `;
@@ -308,32 +284,27 @@ function renderCards() {
 function openDetail(fruit) {
   state.activeFruitId = fruit.id;
   const status = getEffectiveStatus(fruit, state.zone, state.month);
+  const isHidden = (status === 'out' || status === 'unavailable');
+  const imgSrc = FRUIT_IMAGES[fruit.id]
+    ? (isHidden ? FRUIT_IMAGES[fruit.id].hide : FRUIT_IMAGES[fruit.id].normal)
+    : '';
+
   document.getElementById('detail-name').textContent = fruit.name;
-  const display = document.getElementById('detail-fruit-display');
-  display.innerHTML = `
-    <img id="detail-fruit-img" src="${fruit.image}" alt="${fruit.name}"
-      style="width:72px;height:72px;object-fit:contain;"
-      onerror="this.style.display='none';document.getElementById('detail-fruit-emoji').style.display='block'">
-    <div id="detail-fruit-emoji" style="font-size:52px;line-height:1;display:none">${EMOJIS[fruit.id]}</div>
-  `;
+  document.getElementById('detail-fruit-display').innerHTML =
+    `<img src="${imgSrc}" alt="${fruit.name}" style="width:64px;height:64px;object-fit:contain;">`;
   document.getElementById('detail-badge').innerHTML =
     `<div class="status-badge badge-${status}" style="margin-top:8px">${STATUS_LABELS[status]}</div>`;
+  document.getElementById('best-time-text').textContent = fruit.detail.bestTime;
+
   renderSeasonArc(fruit);
 
   // Weather note
   const nudge = computeTempNudge(state.currentTemp, state.zone, state.realMonth);
   const weatherNoteEl = document.getElementById('weather-note');
-  // Show weather note only on the real month and only if we have temp data
   if (state.currentTemp !== null && state.month === state.realMonth) {
-    const isNudgedFruit = nudge && nudge.fruitId === fruit.id;
-    // Show note for the nudged fruit, or a general note for all fruits
-    const noteText = buildWeatherNoteText(state.currentTemp, state.realMonth, isNudgedFruit ? nudge : null);
-    if (noteText) {
-      weatherNoteEl.innerHTML = noteText;
-      weatherNoteEl.classList.remove('hidden');
-    } else {
-      weatherNoteEl.classList.add('hidden');
-    }
+    const noteText = buildWeatherNoteText(state.currentTemp, state.realMonth, nudge && nudge.fruitId === fruit.id ? nudge : null);
+    weatherNoteEl.innerHTML = noteText || '';
+    weatherNoteEl.classList.toggle('hidden', !noteText);
   } else {
     weatherNoteEl.classList.add('hidden');
   }
@@ -341,28 +312,20 @@ function openDetail(fruit) {
   const body = document.getElementById('detail-body');
   const zoneData = fruit.zones[state.zone];
   if (!zoneData) {
-    body.innerHTML = `
-      <div class="climate-note">
-        ${fruit.name} isn't grown in your climate zone. ${fruit.detail.outOfSeasonOrigin}
-      </div>
-    `;
+    body.innerHTML = `<div class="climate-note">${fruit.name} isn't grown in your climate zone. ${fruit.detail.outOfSeasonOrigin}</div>`;
   } else {
-    const isAvailable = status !== 'out';
     body.innerHTML = `
       <div class="detail-section">
         <div class="detail-section-label">Current Availability</div>
         <div class="detail-section-text">${fruit.detail.availability}</div>
       </div>
       <div class="detail-section">
-        <div class="detail-section-label">Best Time for Freshness</div>
-        <div class="detail-section-text">${fruit.detail.bestTime}</div>
-      </div>
-      <div class="detail-section">
         <div class="detail-section-label">Where It's Coming From</div>
-        <div class="detail-section-text">${isAvailable ? fruit.detail.inSeasonOrigin : fruit.detail.outOfSeasonOrigin}</div>
+        <div class="detail-section-text">${status !== 'out' ? fruit.detail.inSeasonOrigin : fruit.detail.outOfSeasonOrigin}</div>
       </div>
     `;
   }
+
   document.getElementById('detail-panel').classList.add('open');
   document.getElementById('backdrop').classList.add('show');
   document.getElementById('backdrop').onclick = closeDetail;
@@ -380,212 +343,139 @@ function renderSeasonArc(fruit) {
   const arcData = getSeasonArc(fruit, state.zone);
   const svg = document.getElementById('arc-svg');
   const monthsDiv = document.getElementById('arc-months');
-  svg.innerHTML = '';
-  monthsDiv.innerHTML = '';
-  const W = 360, H = 36;
-  const segW = W / 12;
-  const trackH = 12;
-  const trackY = (H - trackH) / 2;
-  const radius = trackH / 2;
-  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-  bg.setAttribute('x', 0); bg.setAttribute('y', trackY);
-  bg.setAttribute('width', W); bg.setAttribute('height', trackH);
-  bg.setAttribute('rx', radius);
-  bg.setAttribute('fill', '#EDE9E2');
+  svg.innerHTML = ''; monthsDiv.innerHTML = '';
+  const W=360, H=36, segW=W/12, trackH=10, trackY=(H-trackH)/2;
+
+  const bg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+  bg.setAttribute('x',0); bg.setAttribute('y',trackY);
+  bg.setAttribute('width',W); bg.setAttribute('height',trackH);
+  bg.setAttribute('rx',0); bg.setAttribute('fill','#EDE9E2');
   svg.appendChild(bg);
+
   if (!arcData) {
-    const unavail = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    unavail.setAttribute('x', 0); unavail.setAttribute('y', trackY);
-    unavail.setAttribute('width', W); unavail.setAttribute('height', trackH);
-    unavail.setAttribute('rx', radius);
-    unavail.setAttribute('fill', '#C0BDB8');
-    svg.appendChild(unavail);
+    const u = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    u.setAttribute('x',0); u.setAttribute('y',trackY);
+    u.setAttribute('width',W); u.setAttribute('height',trackH);
+    u.setAttribute('rx',0); u.setAttribute('fill','#C0BDB8');
+    svg.appendChild(u);
   } else {
-    for (let m = 0; m < 12; m++) {
-      const x = m * segW;
+    for (let m=0; m<12; m++) {
       let fill = null;
       if (arcData.peak.includes(m)) fill = '#4A7C59';
-      else if (arcData.soon.includes(m)) fill = '#C4A882';
-      else if (arcData.winding && arcData.winding.includes(m)) fill = '#C4A882';
+      else if (arcData.soon.includes(m)||(arcData.winding||[]).includes(m)) fill = '#C4A882';
       if (fill) {
-        const isFirst = m === 0 || (!arcData.peak.includes(m-1) && !arcData.soon.includes(m-1) && !(arcData.winding||[]).includes(m-1));
-        const isLast = m === 11 || (!arcData.peak.includes(m+1) && !arcData.soon.includes(m+1) && !(arcData.winding||[]).includes(m+1));
-        const seg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        const sx = isFirst ? x : x - 0.5;
-        const sw = isLast ? segW - (isFirst ? 0 : -0.5) : segW + 1;
-        seg.setAttribute('x', sx);
+        const seg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+        seg.setAttribute('x', m===0 ? m*segW : m*segW-0.5);
         seg.setAttribute('y', trackY);
-        seg.setAttribute('width', Math.min(sw, W - sx));
+        seg.setAttribute('width', m===11 ? segW : segW+1);
         seg.setAttribute('height', trackH);
-        if (isFirst && isLast) seg.setAttribute('rx', radius);
-        else seg.setAttribute('rx', 0);
-        seg.setAttribute('fill', fill);
+        seg.setAttribute('rx', 0); seg.setAttribute('fill', fill);
         svg.appendChild(seg);
       }
     }
   }
-  const dotX = state.month * segW + segW / 2;
-  const dotOuter = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  dotOuter.setAttribute('cx', dotX); dotOuter.setAttribute('cy', H / 2);
-  dotOuter.setAttribute('r', 7); dotOuter.setAttribute('fill', 'white');
-  dotOuter.setAttribute('stroke', '#1C1B18'); dotOuter.setAttribute('stroke-width', '2');
-  svg.appendChild(dotOuter);
-  const dotInner = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  dotInner.setAttribute('cx', dotX); dotInner.setAttribute('cy', H / 2);
-  dotInner.setAttribute('r', 3); dotInner.setAttribute('fill', '#1C1B18');
-  svg.appendChild(dotInner);
-  const shortMonths = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  for (let m = 0; m < 12; m++) {
+
+  // Sharp diamond marker for current month
+  const dotX = state.month * segW + segW/2, cy = H/2, s = 6;
+  const diamond = document.createElementNS('http://www.w3.org/2000/svg','polygon');
+  diamond.setAttribute('points',`${dotX},${cy-s} ${dotX+s},${cy} ${dotX},${cy+s} ${dotX-s},${cy}`);
+  diamond.setAttribute('fill','white'); diamond.setAttribute('stroke','#1C1B18'); diamond.setAttribute('stroke-width','2');
+  svg.appendChild(diamond);
+
+  ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].forEach((name, m) => {
     const div = document.createElement('div');
     div.className = 'arc-month-label';
-    const isPeak = arcData && arcData.peak.includes(m);
-    const isSoon = arcData && (arcData.soon.includes(m) || (arcData.winding||[]).includes(m));
-    if (isPeak) div.classList.add('peak');
-    else if (isSoon) div.classList.add('soon');
+    if (arcData && arcData.peak.includes(m)) div.classList.add('peak');
+    else if (arcData && (arcData.soon.includes(m)||(arcData.winding||[]).includes(m))) div.classList.add('soon');
     if (m === state.month) div.style.fontWeight = '600';
-    div.textContent = shortMonths[m];
+    div.textContent = name;
     monthsDiv.appendChild(div);
-  }
+  });
 }
 
-// ─── WEATHER PILL (header) ─────────────────────────────────────────────────
+// ─── WEATHER PILL ─────────────────────────────────────────────────────────
 function updateWeatherPill() {
   const pill = document.getElementById('weather-pill');
-  const text = buildWeatherPillText(state.currentTemp, state.cityName);
-  if (text) {
-    pill.textContent = text;
+  if (state.currentTemp !== null) {
+    pill.textContent = `${Math.round(state.currentTemp)}°C in ${state.cityName.split(',')[0]}`;
     pill.classList.remove('hidden');
-  } else {
-    pill.classList.add('hidden');
-  }
+  } else { pill.classList.add('hidden'); }
 }
 
 // ─── LOCATION ──────────────────────────────────────────────────────────────
 function detectLocation() {
-  closeLocationModal();
-  showLoading();
-  if (!navigator.geolocation) {
-    setDefaultLocation();
-    return;
-  }
+  closeLocationModal(); showLoading();
+  if (!navigator.geolocation) { setDefaultLocation(); return; }
   navigator.geolocation.getCurrentPosition(
     pos => reverseGeocode(pos.coords.latitude, pos.coords.longitude),
-    err => setDefaultLocation(),
-    { timeout: 8000 }
+    () => setDefaultLocation(), { timeout: 8000 }
   );
 }
 
 function reverseGeocode(lat, lng) {
-  const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`;
-  fetch(url, { headers: { 'Accept-Language': 'en' } })
+  fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`, { headers: {'Accept-Language':'en'} })
     .then(r => r.json())
     .then(data => {
       const addr = data.address || {};
-      const cc = (addr.country_code || 'us').toUpperCase();
-      const stateCode = getUSStateCode(addr.state || '');
-      const city = addr.city || addr.town || addr.village || addr.county || addr.country || 'your area';
-      setLocationState(city, cc, stateCode, lat, lng);
-    })
-    .catch(() => setDefaultLocation());
+      const cc = (addr.country_code||'us').toUpperCase();
+      const city = addr.city||addr.town||addr.village||addr.county||addr.country||'your area';
+      setLocationState(city, cc, getUSStateCode(addr.state||''), lat, lng);
+    }).catch(() => setDefaultLocation());
 }
 
-function setCity(name, lat, lng, cc, stateCode) {
-  closeLocationModal();
-  setLocationState(name, cc, stateCode, lat, lng);
-}
+function setCity(name, lat, lng, cc, sc) { closeLocationModal(); setLocationState(name, cc, sc, lat, lng); }
 
-async function setLocationState(city, cc, stateCode, lat, lng) {
-  state.cityName = city;
-  state.countryCode = cc;
-  state.stateCode = stateCode;
-  state.zone = getClimateZone(cc, stateCode);
-  state.lat = lat || state.lat;
-  state.lng = lng || state.lng;
+async function setLocationState(city, cc, sc, lat, lng) {
+  state.cityName = city; state.countryCode = cc; state.stateCode = sc;
+  state.zone = getClimateZone(cc, sc);
+  state.lat = lat||state.lat; state.lng = lng||state.lng;
   document.getElementById('search-bar-text').textContent = city.split(',')[0];
-
-  // Fetch live temperature from Open-Meteo
   state.currentTemp = await fetchCurrentTemp(state.lat, state.lng);
-  updateWeatherPill();
-
-  renderCards();
-  hideLoading();
+  updateWeatherPill(); renderCards(); hideLoading();
 }
 
-function setDefaultLocation() {
-  setLocationState('New York', 'US', 'NY', 40.71, -74.01);
+function setDefaultLocation() { setLocationState('New York','US','NY',40.71,-74.01); }
+
+function getUSStateCode(n) {
+  return {'Florida':'FL','Georgia':'GA','Louisiana':'LA','Texas':'TX','Hawaii':'HI','South Carolina':'SC','Alabama':'AL','Mississippi':'MS','Arizona':'AZ','Nevada':'NV','New Mexico':'NM','Utah':'UT'}[n]||'';
 }
 
-function getUSStateCode(stateName) {
-  const map = {
-    'Florida': 'FL', 'Georgia': 'GA', 'Louisiana': 'LA', 'Texas': 'TX',
-    'Hawaii': 'HI', 'South Carolina': 'SC', 'Alabama': 'AL', 'Mississippi': 'MS',
-    'Arizona': 'AZ', 'Nevada': 'NV', 'New Mexico': 'NM', 'Utah': 'UT'
-  };
-  return map[stateName] || '';
-}
-
-// ─── LOCATION SEARCH ──────────────────────────────────────────────────────
 let searchTimeout;
 function handleLocationSearch(query) {
   clearTimeout(searchTimeout);
-  if (query.length < 2) { document.getElementById('search-results').innerHTML = ''; return; }
+  if (query.length < 2) { document.getElementById('search-results').innerHTML=''; return; }
   searchTimeout = setTimeout(() => {
-    fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5`, {
-      headers: { 'Accept-Language': 'en' }
-    })
-      .then(r => r.json())
+    fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5`,{headers:{'Accept-Language':'en'}})
+      .then(r=>r.json())
       .then(results => {
-        const container = document.getElementById('search-results');
-        container.innerHTML = results.map(r => `
-          <div class="search-result-item" onclick="selectSearchResult('${escapeAttr(r.display_name)}', ${r.lat}, ${r.lon})">
-            ${r.display_name}
-          </div>
-        `).join('');
+        document.getElementById('search-results').innerHTML = results.map(r =>
+          `<div class="search-result-item" onclick="selectSearchResult('${escapeAttr(r.display_name)}',${r.lat},${r.lon})">${r.display_name}</div>`
+        ).join('');
       });
   }, 300);
 }
 
-function escapeAttr(s) {
-  return s.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+function escapeAttr(s) { return s.replace(/'/g,"\\'").replace(/"/g,'&quot;'); }
+
+function selectSearchResult(dn, lat, lon) {
+  const city = dn.split(',')[0].trim();
+  fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`,{headers:{'Accept-Language':'en'}})
+    .then(r=>r.json())
+    .then(d => setCity(city,lat,lon,(d.address?.country_code||'us').toUpperCase(),getUSStateCode(d.address?.state||'')))
+    .catch(()=>setCity(city,lat,lon,'US',''));
 }
 
-function selectSearchResult(displayName, lat, lon) {
-  const city = displayName.split(',')[0].trim();
-  fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`, {
-    headers: { 'Accept-Language': 'en' }
-  })
-    .then(r => r.json())
-    .then(data => {
-      const addr = data.address || {};
-      const cc = (addr.country_code || 'us').toUpperCase();
-      const sc = getUSStateCode(addr.state || '');
-      setCity(city, lat, lon, cc, sc);
-    })
-    .catch(() => setCity(city, lat, lon, 'US', ''));
-}
-
-// ─── MODALS ────────────────────────────────────────────────────────────────
 function openLocationModal() {
   document.getElementById('location-modal').classList.add('open');
   document.getElementById('backdrop').classList.add('show');
   document.getElementById('backdrop').onclick = closeLocationModal;
 }
-
 function closeLocationModal() {
   document.getElementById('location-modal').classList.remove('open');
-  if (!state.activeFruitId) {
-    document.getElementById('backdrop').classList.remove('show');
-    document.getElementById('backdrop').onclick = null;
-  }
+  if (!state.activeFruitId) { document.getElementById('backdrop').classList.remove('show'); document.getElementById('backdrop').onclick=null; }
 }
-
-// ─── LOADING ───────────────────────────────────────────────────────────────
-function showLoading() {
-  document.getElementById('loading-screen').classList.remove('hide');
-}
-function hideLoading() {
-  document.getElementById('loading-screen').classList.add('hide');
-}
+function showLoading() { document.getElementById('loading-screen').classList.remove('hide'); }
+function hideLoading() { document.getElementById('loading-screen').classList.add('hide'); }
 </script>
 </body>
 </html>
