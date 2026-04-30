@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>In Season</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="seasonalData.js"></script>
+</head>
+<body>
+<!-- LOADING SCREEN -->
+<div id="loading-screen">
+  <div class="loading-logo">In Season</div>
+  <div class="loading-sub">Finding what's good near you</div>
+  <div class="loading-dot"></div>
+</div>
+<!-- BACKDROP -->
+<div id="backdrop"></div>
+<!-- HEADER -->
+<header id="header">
+  <div id="logo">In Season</div>
+  <div id="header-right">
+    <div id="weather-pill" class="hidden"></div>
+    <div id="location-indicator" onclick="openLocationModal()">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M8 1.5C5.515 1.5 3.5 3.515 3.5 6c0 3.75 4.5 8.5 4.5 8.5S12.5 9.75 12.5 6c0-2.485-2.015-4.5-4.5-4.5z" stroke="currentColor" stroke-width="1.5"/>
+        <circle cx="8" cy="6" r="1.5" stroke="currentColor" stroke-width="1.5"/>
+      </svg>
+      <span id="search-bar-text">Detecting location…</span>
+    </div>
+  </div>
+</header>
+<!-- MAIN -->
+<main id="main">
+  <!-- MONTH SCRUBBER -->
+  <div id="month-scrubber-wrap">
+    <div id="scrubber-label">Browse by month</div>
+    <div id="scrubber-row">
+      <div id="month-display">June</div>
+      <input type="range" id="month-slider" min="0" max="11" value="5" step="1">
+      <button id="reset-month" class="hidden" onclick="resetMonth()">Use current</button>
+    </div>
+    <div id="month-ticks">
+      <div class="month-tick" data-m="0">J</div>
+      <div class="month-tick" data-m="1">F</div>
+      <div class="month-tick" data-m="2">M</div>
+      <div class="month-tick" data-m="3">A</div>
+      <div class="month-tick" data-m="4">M</div>
+      <div class="month-tick" data-m="5">J</div>
+      <div class="month-tick" data-m="6">J</div>
+      <div class="month-tick" data-m="7">A</div>
+      <div class="month-tick" data-m="8">S</div>
+      <div class="month-tick" data-m="9">O</div>
+      <div class="month-tick" data-m="10">N</div>
+      <div class="month-tick" data-m="11">D</div>
+    </div>
+  </div>
+  <!-- CARDS -->
+  <div id="cards-viewport">
+    <div id="cards-track"></div>
+  </div>
+</main>
+<!-- DETAIL PANEL -->
+<div id="detail-panel">
+  <div id="detail-drag-handle"></div>
+  <div id="detail-close" onclick="closeDetail()">✕</div>
+  <div id="detail-scroll">
+    <div id="detail-header">
+      <div id="detail-fruit-display"></div>
+      <div id="detail-title-group">
+        <div id="detail-name"></div>
+        <div id="detail-badge"></div>
+      </div>
+    </div>
+    <!-- SEASON ARC -->
+    <div id="season-arc-wrap">
+      <div id="arc-label">Season across the year</div>
+      <div id="arc-svg-wrap">
+        <svg id="arc-svg" viewBox="0 0 360 36" preserveAspectRatio="none" style="width:100%;height:36px;display:block;">
+        </svg>
+      </div>
+      <div id="arc-months"></div>
+    </div>
+    <!-- WEATHER NOTE -->
+    <div id="weather-note" class="hidden"></div>
+    <div id="detail-body"></div>
+  </div>
+</div>
+<!-- LOCATION MODAL -->
+<div id="location-modal" class="modal">
+  <div class="modal-handle"></div>
+  <div class="modal-title">Where are you?</div>
+  <input id="location-search" type="text" placeholder="Search city or country…" autocomplete="off" oninput="handleLocationSearch(this.value)">
+  <div class="quick-chips">
+    <div class="city-chip" onclick="setCity('New York, US', 40.71, -74.01, 'US', 'NY')">New York</div>
+    <div class="city-chip" onclick="setCity('London, UK', 51.51, -0.13, 'GB', '')">London</div>
+    <div class="city-chip" onclick="setCity('Tokyo, JP', 35.69, 139.69, 'JP', '')">Tokyo</div>
+    <div class="city-chip" onclick="setCity('Miami, US', 25.77, -80.19, 'US', 'FL')">Miami</div>
+    <div class="city-chip" onclick="setCity('Rome, IT', 41.90, 12.49, 'IT', '')">Rome</div>
+    <div class="city-chip" onclick="setCity('Mumbai, IN', 19.08, 72.88, 'IN', '')">Mumbai</div>
+    <div class="city-chip" onclick="setCity('Dubai, AE', 25.20, 55.27, 'AE', '')">Dubai</div>
+    <div class="city-chip" onclick="setCity('Sydney, AU', -33.87, 151.21, 'AU', '')">Sydney</div>
+  </div>
+  <div id="search-results"></div>
+  <button class="use-location-btn" onclick="detectLocation()">Use my location</button>
+</div>
+<script>
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let state = {
+  month: new Date().getMonth(),
+  realMonth: new Date().getMonth(),
+  zone: 'temperate',
+  cityName: 'New York',
+  countryCode: 'US',
+  stateCode: 'NY',
+  activeFruitId: null,
+  lat: 40.71,
+  lng: -74.01,
+  currentTemp: null,        // °C from Open-Meteo
+  tempAnomalyFruitId: null, // fruit id whose status was nudged by temp
+};
+const EMOJIS = {
+  strawberry: '🍓', apple: '🍎', peach: '🍑',
+  mango: '🥭', bloodOrange: '🍊', cherry: '🍒',
+  watermelon: '🍉', fig: '🫐'
+};
+const STATUS_LABELS = {
+  peak: 'Peak Season',
+  soon: 'Coming Soon',
+  winding: 'Winding Down',
+  out: 'Out of Season',
+  unavailable: 'Not Native Here'
+};
+
+// Typical monthly mean temps (°C) for a mid-temperate reference (used to gauge anomaly)
+// These are rough global averages; the delta vs actual drives the nudge logic
+const TEMPERATE_MONTHLY_NORMS = [-1, 0, 5, 10, 15, 20, 23, 22, 17, 11, 5, 1];
+
+// ─── OPEN-METEO ──────────────────────────────────────────────────────────────
+async function fetchCurrentTemp(lat, lng) {
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current_weather=true&temperature_unit=celsius`;
+    const res = await fetch(url);
+    const data = await res.json();
+    return data.current_weather ? data.current_weather.temperature : null;
+  } catch {
+    return null;
+  }
+}
+
+function getTempAnomaly(temp, month) {
+  // How many degrees above/below the temperate norm is it right now?
+  const norm = TEMPERATE_MONTHLY_NORMS[month];
+  return temp - norm; // positive = warmer than usual
+}
+
+/**
+ * If temp is dramatically warmer than normal (+8°C or more), nudge the
+ * first heat-loving fruit that is 'soon' up to 'peak'.
+ * If dramatically colder (−8°C or more), nudge it back down if it was
+ * already pushed up.
+ * Returns { fruitId, direction } or null.
+ */
+function computeTempNudge(temp, zone, month) {
+  if (temp === null) return null;
+  const delta = getTempAnomaly(temp, month);
+  const THRESHOLD = 8;
+
+  // Heat-loving fruits in priority order
+  const heatFruits = ['watermelon', 'peach', 'fig', 'cherry'];
+
+  if (delta >= THRESHOLD) {
+    // Unusually warm — find the first fruit that is 'soon' and nudge to 'peak'
+    for (const id of heatFruits) {
+      const fruit = seasonalData.find(f => f.id === id);
+      if (!fruit) continue;
+      const baseStatus = getStatus(fruit, zone, month);
+      if (baseStatus === 'soon') return { fruitId: id, direction: 'warm' };
+    }
+  }
+  return null;
+}
+
+function buildWeatherPillText(temp, cityName) {
+  if (temp === null) return null;
+  const rounded = Math.round(temp);
+  return `${rounded}°C in ${cityName.split(',')[0]}`;
+}
+
+function buildWeatherNoteText(temp, month, nudge) {
+  if (temp === null) return null;
+  const rounded = Math.round(temp);
+  const delta = Math.round(getTempAnomaly(temp, month));
+  const sign = delta >= 0 ? '+' : '';
+  let note = `It's currently <strong>${rounded}°C</strong> in your area (${sign}${delta}°C vs seasonal norm).`;
+  if (nudge && nudge.fruitId) {
+    const fruit = seasonalData.find(f => f.id === nudge.fruitId);
+    if (fruit) {
+      note += ` The unusual warmth is pushing ${fruit.name} into early peak — harvest is ahead of schedule.`;
+    }
+  }
+  return note;
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  initScrubber();
+  detectLocation();
+});
+
+function initScrubber() {
+  const slider = document.getElementById('month-slider');
+  slider.value = state.month;
+  updateScrubberUI(state.month);
+  let rafId = null;
+  slider.addEventListener('input', () => {
+    const m = parseInt(slider.value);
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      updateMonth(m, false);
+    });
+  });
+}
+
+function updateMonth(m, isReset) {
+  state.month = m;
+  updateScrubberUI(m);
+  document.getElementById('reset-month').classList.toggle('hidden', m === state.realMonth);
+  const cards = document.querySelectorAll('.fruit-card');
+  cards.forEach(card => {
+    const id = card.dataset.id;
+    const fruit = seasonalData.find(f => f.id === id);
+    const newStatus = getEffectiveStatus(fruit, state.zone, m);
+    const oldStatus = card.dataset.status;
+    if (newStatus !== oldStatus) {
+      card.classList.add('flash');
+      setTimeout(() => card.classList.remove('flash'), 320);
+      applyCardStatus(card, newStatus);
+    }
+  });
+}
+
+function applyCardStatus(card, status) {
+  card.dataset.status = status;
+  const badge = card.querySelector('.status-badge');
+  badge.textContent = STATUS_LABELS[status] || status;
+  badge.className = 'status-badge badge-' + status;
+}
+
+function updateScrubberUI(m) {
+  document.getElementById('month-display').textContent = MONTH_NAMES[m];
+  document.querySelectorAll('.month-tick').forEach(tick => {
+    tick.classList.toggle('active', parseInt(tick.dataset.m) === m);
+  });
+}
+
+function resetMonth() {
+  state.month = state.realMonth;
+  document.getElementById('month-slider').value = state.realMonth;
+  updateMonth(state.realMonth, true);
+  document.getElementById('reset-month').classList.add('hidden');
+  const cards = document.querySelectorAll('.fruit-card');
+  cards.forEach(card => {
+    const id = card.dataset.id;
+    const fruit = seasonalData.find(f => f.id === id);
+    applyCardStatus(card, getEffectiveStatus(fruit, state.zone, state.month));
+  });
+}
+
+// ─── EFFECTIVE STATUS (calendar + temp nudge) ─────────────────────────────
+function getEffectiveStatus(fruit, zone, month) {
+  const base = getStatus(fruit, zone, month);
+  // Only apply nudge on the real current month
+  if (month !== state.realMonth) return base;
+  const nudge = computeTempNudge(state.currentTemp, zone, month);
+  if (nudge && nudge.fruitId === fruit.id && base === 'soon') {
+    return 'peak';
+  }
+  return base;
+}
+
+// ─── RENDER CARDS ──────────────────────────────────────────────────────────
+function renderCards() {
+  const track = document.getElementById('cards-track');
+  track.innerHTML = '';
+  seasonalData.forEach((fruit, i) => {
+    const status = getEffectiveStatus(fruit, state.zone, state.month);
+    const card = document.createElement('div');
+    card.className = 'fruit-card';
+    card.dataset.id = fruit.id;
+    card.dataset.status = status;
+    card.style.animationDelay = (i * 0.05) + 's';
+    card.innerHTML = `
+      <div class="fruit-img-wrap">
+        <img src="${fruit.image}" alt="${fruit.name}"
+          onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+        <div class="fruit-emoji" style="display:none">${EMOJIS[fruit.id] || '🍑'}</div>
+      </div>
+      <div class="card-name">${fruit.name}</div>
+      <div class="status-badge badge-${status}">${STATUS_LABELS[status]}</div>
+    `;
+    card.addEventListener('click', () => openDetail(fruit));
+    track.appendChild(card);
+  });
+}
+
+// ─── DETAIL PANEL ──────────────────────────────────────────────────────────
+function openDetail(fruit) {
+  state.activeFruitId = fruit.id;
+  const status = getEffectiveStatus(fruit, state.zone, state.month);
+  document.getElementById('detail-name').textContent = fruit.name;
+  const display = document.getElementById('detail-fruit-display');
+  display.innerHTML = `
+    <img id="detail-fruit-img" src="${fruit.image}" alt="${fruit.name}"
+      style="width:72px;height:72px;object-fit:contain;"
+      onerror="this.style.display='none';document.getElementById('detail-fruit-emoji').style.display='block'">
+    <div id="detail-fruit-emoji" style="font-size:52px;line-height:1;display:none">${EMOJIS[fruit.id]}</div>
+  `;
+  document.getElementById('detail-badge').innerHTML =
+    `<div class="status-badge badge-${status}" style="margin-top:8px">${STATUS_LABELS[status]}</div>`;
+  renderSeasonArc(fruit);
+
+  // Weather note
+  const nudge = computeTempNudge(state.currentTemp, state.zone, state.realMonth);
+  const weatherNoteEl = document.getElementById('weather-note');
+  // Show weather note only on the real month and only if we have temp data
+  if (state.currentTemp !== null && state.month === state.realMonth) {
+    const isNudgedFruit = nudge && nudge.fruitId === fruit.id;
+    // Show note for the nudged fruit, or a general note for all fruits
+    const noteText = buildWeatherNoteText(state.currentTemp, state.realMonth, isNudgedFruit ? nudge : null);
+    if (noteText) {
+      weatherNoteEl.innerHTML = noteText;
+      weatherNoteEl.classList.remove('hidden');
+    } else {
+      weatherNoteEl.classList.add('hidden');
+    }
+  } else {
+    weatherNoteEl.classList.add('hidden');
+  }
+
+  const body = document.getElementById('detail-body');
+  const zoneData = fruit.zones[state.zone];
+  if (!zoneData) {
+    body.innerHTML = `
+      <div class="climate-note">
+        ${fruit.name} isn't grown in your climate zone. ${fruit.detail.outOfSeasonOrigin}
+      </div>
+    `;
+  } else {
+    const isAvailable = status !== 'out';
+    body.innerHTML = `
+      <div class="detail-section">
+        <div class="detail-section-label">Current Availability</div>
+        <div class="detail-section-text">${fruit.detail.availability}</div>
+      </div>
+      <div class="detail-section">
+        <div class="detail-section-label">Best Time for Freshness</div>
+        <div class="detail-section-text">${fruit.detail.bestTime}</div>
+      </div>
+      <div class="detail-section">
+        <div class="detail-section-label">Where It's Coming From</div>
+        <div class="detail-section-text">${isAvailable ? fruit.detail.inSeasonOrigin : fruit.detail.outOfSeasonOrigin}</div>
+      </div>
+    `;
+  }
+  document.getElementById('detail-panel').classList.add('open');
+  document.getElementById('backdrop').classList.add('show');
+  document.getElementById('backdrop').onclick = closeDetail;
+}
+
+function closeDetail() {
+  document.getElementById('detail-panel').classList.remove('open');
+  document.getElementById('backdrop').classList.remove('show');
+  document.getElementById('backdrop').onclick = null;
+  state.activeFruitId = null;
+}
+
+// ─── SEASON ARC ────────────────────────────────────────────────────────────
+function renderSeasonArc(fruit) {
+  const arcData = getSeasonArc(fruit, state.zone);
+  const svg = document.getElementById('arc-svg');
+  const monthsDiv = document.getElementById('arc-months');
+  svg.innerHTML = '';
+  monthsDiv.innerHTML = '';
+  const W = 360, H = 36;
+  const segW = W / 12;
+  const trackH = 12;
+  const trackY = (H - trackH) / 2;
+  const radius = trackH / 2;
+  const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  bg.setAttribute('x', 0); bg.setAttribute('y', trackY);
+  bg.setAttribute('width', W); bg.setAttribute('height', trackH);
+  bg.setAttribute('rx', radius);
+  bg.setAttribute('fill', '#EDE9E2');
+  svg.appendChild(bg);
+  if (!arcData) {
+    const unavail = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    unavail.setAttribute('x', 0); unavail.setAttribute('y', trackY);
+    unavail.setAttribute('width', W); unavail.setAttribute('height', trackH);
+    unavail.setAttribute('rx', radius);
+    unavail.setAttribute('fill', '#C0BDB8');
+    svg.appendChild(unavail);
+  } else {
+    for (let m = 0; m < 12; m++) {
+      const x = m * segW;
+      let fill = null;
+      if (arcData.peak.includes(m)) fill = '#4A7C59';
+      else if (arcData.soon.includes(m)) fill = '#C4A882';
+      else if (arcData.winding && arcData.winding.includes(m)) fill = '#C4A882';
+      if (fill) {
+        const isFirst = m === 0 || (!arcData.peak.includes(m-1) && !arcData.soon.includes(m-1) && !(arcData.winding||[]).includes(m-1));
+        const isLast = m === 11 || (!arcData.peak.includes(m+1) && !arcData.soon.includes(m+1) && !(arcData.winding||[]).includes(m+1));
+        const seg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        const sx = isFirst ? x : x - 0.5;
+        const sw = isLast ? segW - (isFirst ? 0 : -0.5) : segW + 1;
+        seg.setAttribute('x', sx);
+        seg.setAttribute('y', trackY);
+        seg.setAttribute('width', Math.min(sw, W - sx));
+        seg.setAttribute('height', trackH);
+        if (isFirst && isLast) seg.setAttribute('rx', radius);
+        else seg.setAttribute('rx', 0);
+        seg.setAttribute('fill', fill);
+        svg.appendChild(seg);
+      }
+    }
+  }
+  const dotX = state.month * segW + segW / 2;
+  const dotOuter = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  dotOuter.setAttribute('cx', dotX)
