@@ -1,17 +1,17 @@
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=DM+Sans:wght@300;400;500&display=swap');
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-  --cream: #F5F2ED;
+  --cream: #ffffff;
   --cream-dark: #EDE9E2;
   --white: #FFFFFF;
   --ink: #1C1B18;
   --ink-muted: #5C5A55;
   --ink-faint: #9C9990;
-  --peak: #4A7C59;
+  --peak: #3ea55d;
   --peak-bg: #EAF2EE;
-  --soon: #C4A882;
+  --soon: #f7bb67;
   --soon-bg: #F7F2EA;
-  --out: #C4705A;
+  --out: #fa2222;
   --out-bg: #F7EEE9;
   --unavail: #9C9990;
   --unavail-bg: #F0EDE8;
